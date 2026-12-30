@@ -25,6 +25,7 @@ public abstract class RailingItemMixin {
         if(attached==null) {cir.setReturnValue(InteractionResult.FAIL);return;}
         if(!level.isClientSide) {
             level.setBlock(pos,attached,3);
+            if(level.getBlockEntity(pos) instanceof dev.kriate.catwalk.CatwalkRailEntity entity)entity.material(EmbeddedRailings.edge(state,pos,context.getClickLocation(),false),((net.minecraft.world.item.BlockItem)context.getItemInHand().getItem()).getBlock());
             if(player==null || !player.getAbilities().instabuild) context.getItemInHand().shrink(1);
             var sound=attached.getSoundType();
             level.playSound(null,pos,sound.getPlaceSound(),net.minecraft.sounds.SoundSource.BLOCKS,1,1);

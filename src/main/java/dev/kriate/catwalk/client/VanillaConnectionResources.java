@@ -96,6 +96,14 @@ public final class VanillaConnectionResources {
                 }
             }
             // Create Deco panel bars have two texture layers; preserve the lattice beneath the panel.
+            if(ModList.get().isLoaded("createdeco"))for(String metal:List.of("andesite","copper","brass","iron")){
+                BufferedImage pattern,material;
+                try(var stream=original(ResourceLocation.parse("createdeco:block/palettes/catwalks/industrial_iron_catwalk_rail"),"textures",".png")){pattern=ImageIO.read(stream);}
+                try(var stream=original(ResourceLocation.parse("createdeco:block/palettes/catwalks/"+metal+"_catwalk_rail"),"textures",".png")){material=ImageIO.read(stream);}
+                BufferedImage texture=RailingMetalTexture.recolor(pattern,material,metal);
+                ImageIO.write(texture,"png",assets.resolve("textures/block/railing_metal_"+metal+".png").toFile());
+                Files.writeString(assets.resolve("models/block/railing_metal_"+metal+".json"),"{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"morefix:block/railing_metal_"+metal+"\"}}");
+            }
             if(ModList.get().isLoaded("createdeco"))for(String metal:List.of("iron","industrial_iron","andesite","brass","zinc","copper")){
                 var baseId=ResourceLocation.parse(metal.equals("iron")?"minecraft:block/iron_bars":"createdeco:block/palettes/metal_bars/"+metal+"_bars");
                 var overlayId=ResourceLocation.parse("createdeco:block/palettes/metal_bars/"+metal+"_bars_overlay");

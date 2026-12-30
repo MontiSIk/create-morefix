@@ -6,6 +6,7 @@ import net.neoforged.fml.common.Mod;
 public final class MoreFix {
     public MoreFix(net.neoforged.bus.api.IEventBus bus) {if(net.neoforged.fml.loading.FMLEnvironment.dist.isClient())dev.kriate.catwalk.client.MaterialConnections.prepare();if(OptionalMods.copycats())dev.kriate.catwalk.copylink.CopyLinks.register(bus);
         if(OptionalMods.deco())dev.kriate.catwalk.ladders.LadderAttachments.register(bus);
+        if(OptionalMods.deco())CatwalkRailEntity.register(bus);
         if(OptionalMods.deco()||OptionalMods.copycats())MoreFixRegistrate.REGISTER.registerEventListeners(bus);
         LegacyAliases.register(bus);
         dev.kriate.catwalk.docking.DockingPayload.register(bus);ControlPayload.register(bus);VanillaConnections.REGISTER.register(bus);

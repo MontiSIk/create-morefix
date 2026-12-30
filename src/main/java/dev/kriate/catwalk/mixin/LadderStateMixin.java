@@ -14,7 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 public abstract class LadderStateMixin {
     @Inject(method="useItemOn",at=@At("HEAD"),cancellable=true)
     private void cover(ItemStack stack,net.minecraft.world.level.Level level,net.minecraft.world.entity.player.Player player,net.minecraft.world.InteractionHand hand,net.minecraft.world.phys.BlockHitResult hit,CallbackInfoReturnable<net.minecraft.world.ItemInteractionResult> ci){
-        if(player==null||!(stack.getItem() instanceof BlockItem item))return;
+        if(player==null)return;
+        var removed=LadderAttachments.remove(stack,new net.minecraft.world.item.context.UseOnContext(player,hand,hit));
+        if(removed!=null){ci.setReturnValue(removed==net.minecraft.world.InteractionResult.FAIL?net.minecraft.world.ItemInteractionResult.FAIL:net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide));return;}
+        if(!(stack.getItem() instanceof BlockItem item))return;
         var result=LadderAttachments.cover(item,new net.minecraft.world.item.context.UseOnContext(player,hand,hit));if(result!=null)ci.setReturnValue(result==net.minecraft.world.InteractionResult.FAIL?net.minecraft.world.ItemInteractionResult.FAIL:net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide));
     }
     @Inject(method={"getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;","getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;","getVisualShape"},at=@At("RETURN"),cancellable=true)

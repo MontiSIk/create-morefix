@@ -1,9 +1,10 @@
 from pathlib import Path
+import os
 from io import BytesIO
 from zipfile import ZipFile
 from PIL import Image
 
-jar = Path(r'C:/Users/sstei/AppData/Roaming/ModrinthApp/profiles/Kriate/mods/create-1.21.1-6.0.10.jar')
+jar = Path(os.environ['APPDATA']) / 'ModrinthApp/profiles/Kriate/mods/create-1.21.1-6.0.10.jar'
 out = Path(__file__).resolve().parent.parent / 'src/main/resources/assets/morefix/textures/block'
 out.mkdir(parents=True, exist_ok=True)
 with ZipFile(jar) as archive:

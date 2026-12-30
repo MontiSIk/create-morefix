@@ -32,7 +32,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = CatwalkBlock.class, remap = false)
-public abstract class CatwalkBlockMixin extends Block implements IWrenchable {
+public abstract class CatwalkBlockMixin extends Block implements IWrenchable,com.simibubi.create.foundation.block.IBE<dev.kriate.catwalk.CatwalkRailEntity> {
+    public Class<dev.kriate.catwalk.CatwalkRailEntity> getBlockEntityClass(){return dev.kriate.catwalk.CatwalkRailEntity.class;}
+    public net.minecraft.world.level.block.entity.BlockEntityType<? extends dev.kriate.catwalk.CatwalkRailEntity> getBlockEntityType(){return dev.kriate.catwalk.CatwalkRailEntity.TYPE.get();}
     protected CatwalkBlockMixin(BlockBehaviour.Properties properties) { super(properties); }
 
     @Inject(method = "createBlockStateDefinition", at = @At("TAIL"))
@@ -115,9 +117,12 @@ public abstract class CatwalkBlockMixin extends Block implements IWrenchable {
         if(player!=null && (!player.mayBuild() || !level.mayInteract(player,pos)))return InteractionResult.FAIL;
         if(!level.isClientSide) {
             Direction edge=EmbeddedRailings.edge(state,pos,context.getClickLocation(),true);
+            var entity=level.getBlockEntity(pos) instanceof dev.kriate.catwalk.CatwalkRailEntity e?e:null;
+            var material=entity==null?EmbeddedRailings.railing(state):entity.material(edge);
             level.setBlock(pos,state.setValue(EmbeddedRailings.property(edge),false),3);
+            if(entity!=null)entity.material(edge,null);
             if(player!=null && !player.getAbilities().instabuild)
-                player.getInventory().placeItemBackInInventory(new ItemStack(EmbeddedRailings.railing(state)));
+                player.getInventory().placeItemBackInInventory(new ItemStack(material));
             IWrenchable.playRemoveSound(level,pos);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
@@ -126,14 +131,9 @@ public abstract class CatwalkBlockMixin extends Block implements IWrenchable {
     @Override
     protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params) {
         List<ItemStack> drops=new ArrayList<>(super.getDrops(state,params));
-        int count=EmbeddedRailings.count(state);
         Float radius=params.getOptionalParameter(LootContextParams.EXPLOSION_RADIUS);
-        if(radius!=null) {
-            int surviving=0;
-            for(int i=0;i<count;i++) if(params.getLevel().random.nextFloat()<=1.0f/radius) surviving++;
-            count=surviving;
-        }
-        if(count>0)drops.add(new ItemStack(EmbeddedRailings.railing(state),count));
+        var entity=params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof dev.kriate.catwalk.CatwalkRailEntity e?e:null;
+        for(var edge:EmbeddedRailings.EDGES)if(state.getValue(EmbeddedRailings.property(edge))&&(radius==null||params.getLevel().random.nextFloat()<=1.0f/radius))drops.add(new ItemStack(entity==null?EmbeddedRailings.railing(state):entity.material(edge)));
         return drops;
     }
 }

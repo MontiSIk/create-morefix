@@ -35,7 +35,7 @@ public final class EmbeddedRailings {
     }
     public static BlockState attach(BlockState state, ItemStack item, BlockPos pos, Vec3 hit) {
         if (!(state.getBlock() instanceof CatwalkBlock) || !(item.getItem() instanceof BlockItem bi)
-            || !(bi.getBlock() instanceof CatwalkRailingBlock) || bi.getBlock() != railing(state)) return null;
+            || !(bi.getBlock() instanceof CatwalkRailingBlock)) return null;
         Direction edge = edge(state, pos, hit, false);
         return state.getValue(property(edge)) ? null : state.setValue(property(edge), true);
     }

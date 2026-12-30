@@ -1,6 +1,11 @@
 package dev.kriate.catwalk.client;
 import dev.kriate.catwalk.PlacementModes;
 import com.simibubi.create.AllSpriteShifts;
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.content.decoration.encasing.EncasedBlock;
+import com.simibubi.create.content.kinetics.simpleRelays.encased.EncasedCogwheelBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import com.simibubi.create.CreateClient;
 import com.simibubi.create.foundation.block.connected.*;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,7 +36,7 @@ public final class MaterialConnections extends ConnectedTextureBehaviour.Base {
         case "andesite_casing"->AllSpriteShifts.ANDESITE_CASING;
         case "copper_casing"->AllSpriteShifts.COPPER_CASING;
         case "brass_casing"->AllSpriteShifts.BRASS_CASING;
-        case "railway_casing"->face.getAxis()==Direction.Axis.Y?casing("create:block/railway_casing","create:block/railway_casing_connected"):casing("create:block/railway_casing_side","create:block/railway_casing_side_connected");
+        case "railway_casing" -> railwayShift(face);
         case "shadow_steel_casing","refined_radiance_casing"->casing("create:block/"+BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath(),"create:block/"+BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()+"_connected");
         case "zinc_casing"->casing("createcasing:block/casing/zinc","createcasing:block/casing/zinc_connected");
         case "creative_casing"->casing("create:block/creative_casing","createcasing:block/creative_casing_connected");
@@ -47,6 +52,46 @@ public final class MaterialConnections extends ConnectedTextureBehaviour.Base {
     @Override public boolean connectsTo(BlockState state,BlockState other,BlockAndTintGetter reader,BlockPos pos,BlockPos otherPos,Direction face){
         var id=dev.kriate.catwalk.VanillaConnections.original(state.getBlock());
         if(dev.kriate.catwalk.VanillaConnections.PANES.contains(id))return enabled(reader,pos,state)&&enabled(reader,otherPos,other)&&id.equals(dev.kriate.catwalk.VanillaConnections.original(other.getBlock()));
-        return enabled(reader,pos,state)&&enabled(reader,otherPos,other)&&super.connectsTo(state,other,reader,pos,otherPos,face);
+        if (!enabled(reader,pos,state) || !enabled(reader,otherPos,other)) return false;
+        if (state.getBlock() == other.getBlock() && !(state.getBlock() instanceof EncasedBlock))
+            return super.connectsTo(state,other,reader,pos,otherPos,face);
+        return sameCasing(state,other,face) && !isBeingBlocked(state,reader,pos,otherPos,face);
+    }
+
+    public static boolean connectsFromMechanism(BlockState state, BlockState other, Direction face,
+                                                 BlockAndTintGetter world, BlockPos pos, BlockPos otherPos) {
+        return enabled(world,pos,state) && enabled(world,otherPos,other) && sameCasing(state,other,face);
+    }
+
+    public static boolean railwayMechanism(net.minecraft.world.level.block.Block block) {
+        return block instanceof EncasedBlock encased && encased.getCasing() == AllBlocks.RAILWAY_CASING.get();
+    }
+
+    private static CTSpriteShiftEntry railwayShift(Direction face) {
+        return face.getAxis() == Direction.Axis.Y
+            ? AllSpriteShifts.RAILWAY_CASING : AllSpriteShifts.RAILWAY_CASING_SIDE;
+    }
+
+    static boolean slotted(BlockState state, Direction face) {
+        return state.getBlock() instanceof EncasedCogwheelBlock
+            && state.getValue(BlockStateProperties.AXIS) != face.getAxis();
+    }
+
+    // Create Encased uses the railway cap sprite on every face. Resolve the
+    // exposed surface by world direction for both matching and drawing.
+    static CTSpriteShiftEntry surface(BlockState state, Direction face) {
+        var entry = CreateClient.CASING_CONNECTIVITY.get(state);
+        if (entry == null) return null;
+        if (AllBlocks.RAILWAY_CASING.has(state)) return railwayShift(face);
+        if (!slotted(state,face) && !entry.isSideValid(state,face)) return null;
+        return railwayMechanism(state.getBlock()) ? railwayShift(face) : entry.getCasing();
+    }
+
+    private static boolean sameCasing(BlockState a, BlockState b, Direction face) {
+        var first = surface(a,face);
+        if (first == null) return false;
+        var second = surface(b,face);
+        return second != null && (first == second ||
+            first.getOriginalResourceLocation().equals(second.getOriginalResourceLocation()));
     }
 }

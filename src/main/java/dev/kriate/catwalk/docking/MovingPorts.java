@@ -23,12 +23,20 @@ import java.util.*;
 /** Keeps port contents alive and updates a Sable joint anchor on each physics substep. */
 public final class MovingPorts implements MovementBehaviour {
     private static final Map<DockingConnectorBlockEntity, Transit> PORTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Level,Set<UUID>> UNLOADED=new java.util.concurrent.ConcurrentHashMap<>(),REMOVED=new java.util.concurrent.ConcurrentHashMap<>();
+    private static void watch(Level world){
+        if(UNLOADED.putIfAbsent(world,java.util.concurrent.ConcurrentHashMap.newKeySet())!=null)return;REMOVED.put(world,java.util.concurrent.ConcurrentHashMap.newKeySet());
+        dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(world).addObserver(new dev.ryanhcode.sable.api.sublevel.SubLevelObserver(){
+            public void onSubLevelRemoved(dev.ryanhcode.sable.sublevel.SubLevel sub,dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason reason){if(reason==dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.UNLOADED)UNLOADED.get(world).add(sub.getUniqueId());else{UNLOADED.get(world).remove(sub.getUniqueId());REMOVED.get(world).add(sub.getUniqueId());}}
+            public void onSubLevelAdded(dev.ryanhcode.sable.sublevel.SubLevel sub){UNLOADED.get(world).remove(sub.getUniqueId());REMOVED.get(world).remove(sub.getUniqueId());}
+        });
+    }
     public static void register() {
         MovementBehaviour.REGISTRY.register(SimBlocks.DOCKING_CONNECTOR.get(),new MovingPorts());
         com.simibubi.create.api.contraption.BlockMovementChecks.registerMovementAllowedCheck((state,world,pos)->
             state.is(SimBlocks.DOCKING_CONNECTOR.get())||state.is(SimBlocks.PAIRED_DOCKING_CONNECTOR.get())
                 ?com.simibubi.create.api.contraption.BlockMovementChecks.CheckResult.SUCCESS:com.simibubi.create.api.contraption.BlockMovementChecks.CheckResult.PASS);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e)->PORTS.clear());
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e)->{PORTS.clear();UNLOADED.clear();REMOVED.clear();});
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e)->{
             for(var t:new ArrayList<>(PORTS.values())){
                 var entity=t.context.contraption.entity;
@@ -77,6 +85,13 @@ public final class MovingPorts implements MovementBehaviour {
         if(ctx.world.isClientSide)return;
         var t=transit(ctx);if(t==null)return;
         t.port.clearRemoved();
+        if(t.other==null&&t.port.otherConnectorPosition!=null)t.other=t.port.getOtherConnector();
+        if(t.other!=null&&!live(t.other)){
+            var current=t.port.getOtherConnector();
+            if(current!=null&&live(current)){
+                if(t.joint!=null){t.joint.remove();t.joint=null;}t.other=current;t.wiredConnected=false;
+            }else if(t.waitingForPeer()){t.store();return;}
+        }
         if(t.other!=null&&(!live(t.other)||!t.other.powered||!t.port.powered||!t.other.hasOtherConnector())){t.release();}
         if(t.other!=null&&t.joint==null&&ctx.contraption.entity!=null){t.attach();}
         t.step(false);
@@ -138,12 +153,23 @@ public final class MovingPorts implements MovementBehaviour {
         GenericConstraintHandle joint;BlockPos target;Vector3d localAnchor,peerAnchor;Quaterniond localOrientation;ServerSubLevel targetBody;
         Vector3d lastAnchor=new Vector3d(Double.NaN);
         Quaterniond lastOrientation=new Quaterniond(Double.NaN,0,0,1);
-        boolean wiredConnected;
-        Transit(MovementContext c,DockingConnectorBlockEntity p,DockingConnectorBlockEntity o){context=c;port=p;other=o;}
-        void store(){CompoundTag saved=port.saveWithFullMetadata(context.world.registryAccess());context.blockEntityData.merge(saved);
+        boolean wiredConnected;CompoundTag savedJoint;
+        Transit(MovementContext c,DockingConnectorBlockEntity p,DockingConnectorBlockEntity o){context=c;port=p;other=o;watch(c.world);if(c.blockEntityData!=null&&c.blockEntityData.contains("MoreFixMovingJoint"))savedJoint=c.blockEntityData.getCompound("MoreFixMovingJoint").copy();}
+        boolean waitingForPeer(){
+            UUID id=targetBody!=null?targetBody.getUniqueId():port.otherConnectorSubLevelId;
+            return id!=null&&!REMOVED.get(context.world).contains(id)&&(UNLOADED.get(context.world).contains(id)||(targetBody!=null&&targetBody.isRemoved()));
+        }
+        void store(){CompoundTag saved=port.saveWithFullMetadata(context.world.registryAccess());
+            if(joint!=null&&targetBody!=null&&peerAnchor!=null){
+                var binding=new CompoundTag();binding.putUUID("SubLevel",targetBody.getUniqueId());
+                for(int i=0;i<3;i++){binding.putDouble("Local"+i,localAnchor.get(i));binding.putDouble("Peer"+i,peerAnchor.get(i));}
+                binding.putDouble("OrientationX",localOrientation.x);binding.putDouble("OrientationY",localOrientation.y);binding.putDouble("OrientationZ",localOrientation.z);binding.putDouble("OrientationW",localOrientation.w);
+                saved.put("MoreFixMovingJoint",binding);savedJoint=binding.copy();
+            }else if(savedJoint!=null)saved.put("MoreFixMovingJoint",savedJoint.copy());
+            context.blockEntityData.merge(saved);
             var info=context.contraption.getBlocks().get(context.localPos);if(info!=null&&info.nbt()!=null)info.nbt().merge(saved);
         }
-        void release(){syncRender(true);if(joint!=null){joint.remove();joint=null;}var peer=other;other=null;wiredConnected=false;
+        void release(){syncRender(true);if(joint!=null){joint.remove();joint=null;}var peer=other;other=null;wiredConnected=false;savedJoint=null;context.blockEntityData.remove("MoreFixMovingJoint");var info=context.contraption.getBlocks().get(context.localPos);if(info!=null&&info.nbt()!=null)info.nbt().remove("MoreFixMovingJoint");
             if(peer!=null)port.ccWiredElement.disconnect(peer.ccWiredElement);
             // Captured actors and removed plots have no world block to notify.
             // Keep native cleanup, but never send updates to nonexistent plot holders.
@@ -160,6 +186,10 @@ public final class MovingPorts implements MovementBehaviour {
             if(k.sable$getMassTracker()==null)return;
             var sub=Sable.HELPER.getContaining(other);if(!(sub instanceof ServerSubLevel level))return;
             targetBody=level;
+            if(savedJoint==null){
+                var legacy=((PortAccess)other).morefix$savedBinding();
+                if(legacy!=null&&legacy.hasUUID("Owner")&&legacy.getUUID("Owner").equals(entity.getUUID())&&legacy.hasUUID("SubLevel")&&legacy.getUUID("SubLevel").equals(level.getUniqueId()))savedJoint=legacy.copy();
+            }
             ((PortAccess)port).morefix$clearConstraint();((PortAccess)other).morefix$clearConstraint();
             Vec3 tip=port.getTipPosition().subtract(Vec3.atLowerCornerOf(port.getBlockPos())).add(Vec3.atLowerCornerOf(context.localPos));
             localAnchor=new Vector3d(tip.x,tip.y,tip.z);
@@ -167,6 +197,13 @@ public final class MovingPorts implements MovementBehaviour {
             var b=new Vector3d(a);level.logicalPose().transformPositionInverse(b);
             peerAnchor=new Vector3d(b);
             localOrientation=new Quaterniond(k.sable$getOrientation()).conjugate().mul(level.logicalPose().orientation());
+            if(savedJoint!=null&&savedJoint.hasUUID("SubLevel")&&savedJoint.getUUID("SubLevel").equals(level.getUniqueId())){
+                // Loading must rebuild the original joint, not lock in the solver lag at save time.
+                localAnchor.set(savedJoint.getDouble("Local0"),savedJoint.getDouble("Local1"),savedJoint.getDouble("Local2"));
+                peerAnchor.set(savedJoint.getDouble("Peer0"),savedJoint.getDouble("Peer1"),savedJoint.getDouble("Peer2"));
+                b.set(peerAnchor);localOrientation.set(savedJoint.getDouble("OrientationX"),savedJoint.getDouble("OrientationY"),savedJoint.getDouble("OrientationZ"),savedJoint.getDouble("OrientationW"));
+                var anchor=entity.toGlobalVector(new Vec3(localAnchor.x,localAnchor.y,localAnchor.z),1);a.set(anchor.x,anchor.y,anchor.z);
+            }
             joint=pipeline.addConstraint(null,level,new GenericConstraintConfiguration(a,b,new Quaterniond(level.logicalPose().orientation()),new Quaterniond(),EnumSet.allOf(ConstraintJointAxis.class)));
             if(joint==null)throw new IllegalStateException("Sable rejected moving docking joint");
             other.sendData();

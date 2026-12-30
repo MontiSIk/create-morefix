@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets="dev.simulated_team.simulated.content.blocks.docking_connector.DockingConnectorBlockEntity",remap=false)
 public abstract class DockingPortMixin implements PortAccess {
     @Unique private java.util.UUID morefix$waitingOwner;
+    @Unique private net.minecraft.nbt.CompoundTag morefix$savedBinding;
+    public net.minecraft.nbt.CompoundTag morefix$savedBinding(){return morefix$savedBinding;}
     @Shadow protected DockingConnectorBlockEntity.DockingConnectorState state;
     @Shadow protected double closestPairDistance;
     @Invoker("removeConstraint") public abstract void morefix$clearConstraint();
@@ -52,6 +54,7 @@ public abstract class DockingPortMixin implements PortAccess {
     }
     @Inject(method="read",at=@At("RETURN"))
     private void readMovingPeer(net.minecraft.nbt.CompoundTag tag,net.minecraft.core.HolderLookup.Provider registries,boolean clientPacket,CallbackInfo ci){
+        morefix$savedBinding=tag.contains("MoreFixMovingRender")?tag.getCompound("MoreFixMovingRender").copy():null;
         morefix$waitingOwner=tag.hasUUID("MoreFixMovingPeer")?tag.getUUID("MoreFixMovingPeer"):null;
     }
 }

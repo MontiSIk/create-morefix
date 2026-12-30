@@ -1,8 +1,8 @@
 param(
-    [string]$Version = '1.5.16',
-    [string]$Profile = 'C:\Users\sstei\AppData\Roaming\ModrinthApp\profiles\Kriate',
-    [string]$Libraries = 'C:\Users\sstei\AppData\Roaming\ModrinthApp\meta\libraries',
-    [string]$Jdk = 'C:\Program Files\Java\jdk-21.0.11'
+    [string]$Version = '0.5.22',
+    [string]$Profile = (Join-Path $env:APPDATA 'ModrinthApp/profiles/Kriate'),
+    [string]$Libraries = (Join-Path $env:APPDATA 'ModrinthApp/meta/libraries'),
+    [string]$Jdk = (Split-Path (Split-Path (Get-Command javac.exe -ErrorAction Stop).Source))
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -83,6 +83,10 @@ foreach ($material in $materials) {
     [IO.File]::WriteAllText((Join-Path $states "${material}_catwalk.json"), $json, [Text.UTF8Encoding]::new($false))
 }
 Copy-Item -Path (Join-Path $project 'src/main/resources/*') -Destination $output -Recurse -Force
+$manifest=Join-Path $output 'META-INF/neoforge.mods.toml'
+$manifestText=[IO.File]::ReadAllText($manifest)
+$manifestText=[regex]::Replace($manifestText,'(?m)^version="[^"]+"',('version="'+$Version+'"'))
+[IO.File]::WriteAllText($manifest,$manifestText,[Text.UTF8Encoding]::new($false))
 # Keep original asset references; ship only additional state mappings for the new axes.
 foreach ($assetJar in @($create,$deco,(Join-Path $Profile 'mods/Create Encased-1.21.1-1.9.0-ht2.jar'))) {
     if (!(Test-Path -LiteralPath $assetJar)) {continue}

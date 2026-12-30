@@ -23,7 +23,13 @@ public final class LadderAttachmentBehaviour extends BlockEntityBehaviour {
         var registry=lookup.lookupOrThrow(Registries.BLOCK);support=null;rails.clear();
         if(tag.contains("MoreFixLadderSupport")){var state=NbtUtils.readBlockState(registry,tag.getCompound("MoreFixLadderSupport"));if(dev.kriate.catwalk.pipes.PipeSupports.isSupport(state.getBlock()))support=state;}
         for(var entry:tag.getList("MoreFixLadderRails",Tag.TAG_COMPOUND)){var state=NbtUtils.readBlockState(registry,(CompoundTag)entry);if(LadderAttachments.isRailing(state.getBlock())&&rails.size()<4&&!rails.contains(state))rails.add(state);}
-        if(client&&getWorld()!=null){((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)blockEntity).requestModelDataUpdate();var state=blockEntity.getBlockState();getWorld().sendBlockUpdated(getPos(),state,state,3);}
+        if(client&&getWorld()!=null){
+            ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)blockEntity).requestModelDataUpdate();
+            for(var pos:List.of(getPos(),getPos().above(),getPos().below())){
+                var entity=getWorld().getBlockEntity(pos);if(entity!=null)((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)entity).requestModelDataUpdate();
+                var state=getWorld().getBlockState(pos);getWorld().sendBlockUpdated(pos,state,state,3);
+            }
+        }
     }
     @Override public com.simibubi.create.content.schematics.requirement.ItemRequirement getRequiredItems(){
         return new com.simibubi.create.content.schematics.requirement.ItemRequirement(com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME,parts().stream().map(s->new net.minecraft.world.item.ItemStack(s.getBlock())).toList());
